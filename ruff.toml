@@ -1,0 +1,27 @@
+# Ruff configuration for comfyui-json-nodes
+target-version = "py310"
+line-length = 120
+
+[lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "UP",   # pyupgrade
+    "B",    # flake8-bugbear
+    "SIM",  # flake8-simplify
+    "RUF",  # ruff-specific rules
+]
+ignore = [
+    "E501",   # line too long (handled by formatter)
+    "B010",   # do not call setattr with constant attribute
+    "SIM108", # use ternary operator (readability preference)
+]
+
+[lint.isort]
+known-first-party = ["nodes"]
+
+[format]
+quote-style = "double"
+indent-style = "space"

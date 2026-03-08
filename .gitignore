@@ -1,0 +1,8 @@
+bun.lock
+.deploy/
+Makefile.local
+node_modules/
+*.pyc
+__pycache__/
+.pytest_cache/
+.ruff_cache/

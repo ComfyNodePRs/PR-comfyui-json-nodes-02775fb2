@@ -1,0 +1,2 @@
+# No extra runtime dependencies are required.
+# ComfyUI provides the APIs this extension integrates with.
