@@ -70,7 +70,7 @@ class TestComfyIntegration(unittest.TestCase):
         self.assertEqual(self.package.WEB_DIRECTORY, "./web/js")
         self.assertEqual(
             [node_cls.__name__ for node_cls in self.node_classes],
-            ["JsonField", "QuickJsonNode", "JsonObjectMerge", "JsonRootObject"],
+            ["JsonField", "QuickJsonNode", "JsonArrayMerge", "JsonObjectMerge", "JsonRootObject"],
         )
 
         node_ids = set()
@@ -84,47 +84,67 @@ class TestComfyIntegration(unittest.TestCase):
     def test_every_node_executes_positionally_from_schema_inputs(self):
         cases = {
             "JsonField": {
-                "key": "scene",
-                "type": "string",
-                "array_separator": "newline",
-                "value": "medina",
+                "overrides": {
+                    "key": "scene",
+                    "type": "string",
+                    "array_separator": "newline",
+                    "value": "medina",
+                },
+                "output_type": dict,
             },
             "QuickJsonNode": {
-                "entry_0": "scene: medina",
-                "entry_1": "mood: dusk",
-                "entry_2": "",
-                "entry_3": "",
-                "entry_4": "",
-                "entry_5": "",
-                "entry_6": "",
-                "entry_7": "",
-                "pretty_print": False,
+                "overrides": {
+                    "entry_0": "scene: medina",
+                    "entry_1": "mood: dusk",
+                    "entry_2": "",
+                    "entry_3": "",
+                    "entry_4": "",
+                    "entry_5": "",
+                    "entry_6": "",
+                    "entry_7": "",
+                    "pretty_print": False,
+                },
+                "output_type": dict,
+            },
+            "JsonArrayMerge": {
+                "overrides": {
+                    "items": {"item_1": "medina", "item_2": "42"},
+                    "pretty_print": False,
+                },
+                "output_type": list,
             },
             "JsonObjectMerge": {
-                "objects": {"object_1": '{"scene":"medina"}', "object_2": '{"mood":"dusk"}'},
-                "duplicate_key_policy": "error",
-                "pretty_print": False,
+                "overrides": {
+                    "objects": {"json_object_1": '{"scene":"medina"}', "json_object_2": '{"mood":"dusk"}'},
+                    "duplicate_key_policy": "error",
+                    "pretty_print": False,
+                },
+                "output_type": dict,
             },
             "JsonRootObject": {
-                "objects": {"json_input_1": '{"scene":"medina"}'},
-                "preview_json": "{}",
-                "duplicate_key_policy": "error",
-                "schema_json": '{"type":"object","required":["scene"],"properties":{"scene":{"type":"string"}}}',
-                "strict_mode": True,
-                "pretty_print": False,
+                "overrides": {
+                    "objects": {"json_input_1": '{"scene":"medina"}'},
+                    "preview_json": "{}",
+                    "duplicate_key_policy": "error",
+                    "schema_json": '{"type":"object","required":["scene"],"properties":{"scene":{"type":"string"}}}',
+                    "strict_mode": True,
+                    "pretty_print": False,
+                },
+                "output_type": dict,
             },
         }
 
         for node_cls in self.node_classes:
             with self.subTest(node=node_cls.__name__):
                 schema = node_cls.define_schema()
-                args = _build_args(schema, cases[node_cls.__name__])
+                case = cases[node_cls.__name__]
+                args = _build_args(schema, case["overrides"])
                 output = node_cls.execute(*args)
 
                 self.assertIsInstance(output, tuple)
                 self.assertEqual(len(output), len(schema.outputs))
                 self.assertIsInstance(output[0], str)
-                self.assertIsInstance(json.loads(output[0]), dict)
+                self.assertIsInstance(json.loads(output[0]), case["output_type"])
 
     def test_json_field_lifecycle_supports_every_declared_type(self):
         node_cls = self.node_classes_by_name["JsonField"]
@@ -171,10 +191,23 @@ class TestComfyIntegration(unittest.TestCase):
         output = node_cls.execute("", "", "", "", "", "", "", "", False)
         self.assertEqual(json.loads(output[0]), {})
 
+    def test_array_merge_lifecycle_parses_json_and_plain_text_values(self):
+        node_cls = self.node_classes_by_name["JsonArrayMerge"]
+        output = node_cls.execute(
+            {
+                "item_10": "false",
+                "item_2": '{"mood":"dusk"}',
+                "item_1": "medina",
+                "item_3": "42",
+            },
+            False,
+        )
+        self.assertEqual(json.loads(output[0]), ["medina", {"mood": "dusk"}, 42, False])
+
     def test_merge_lifecycle_merges_two_valid_objects(self):
         node_cls = self.node_classes_by_name["JsonObjectMerge"]
         output = node_cls.execute(
-            {"object_1": '{"scene":"medina"}', "object_2": '{"mood":"dusk"}'},
+            {"json_object_1": '{"scene":"medina"}', "json_object_2": '{"mood":"dusk"}'},
             "error",
             False,
         )
@@ -184,9 +217,9 @@ class TestComfyIntegration(unittest.TestCase):
         node_cls = self.node_classes_by_name["JsonObjectMerge"]
         output = node_cls.execute(
             {
-                "object_1": '{"scene":"medina"}',
-                "object_2": '{"mood":"dusk"}',
-                "object_3": '{"camera":{"lens":85}}',
+                "json_object_1": '{"scene":"medina"}',
+                "json_object_2": '{"mood":"dusk"}',
+                "json_object_3": '{"camera":{"lens":85}}',
             },
             "error",
             False,
@@ -195,6 +228,11 @@ class TestComfyIntegration(unittest.TestCase):
             json.loads(output[0]),
             {"scene": "medina", "mood": "dusk", "camera": {"lens": 85}},
         )
+
+    def test_merge_lifecycle_accepts_legacy_object_input_names(self):
+        node_cls = self.node_classes_by_name["JsonObjectMerge"]
+        output = node_cls.execute({"object_1": '{"scene":"medina"}'}, "error", False)
+        self.assertEqual(json.loads(output[0]), {"scene": "medina"})
 
     def test_root_lifecycle_with_schema_and_strict_mode(self):
         node_cls = self.node_classes_by_name["JsonRootObject"]
@@ -237,6 +275,44 @@ class TestComfyIntegration(unittest.TestCase):
 
         self.assertEqual(first, second)
         self.assertEqual(json.loads(second[0]), {"scene": "medina"})
+
+    def test_array_merge_to_field_to_root_pipeline(self):
+        field_node = self.node_classes_by_name["JsonField"]
+        array_node = self.node_classes_by_name["JsonArrayMerge"]
+        root_node = self.node_classes_by_name["JsonRootObject"]
+
+        (first_subject,) = field_node.execute("name", "string", "newline", "Alice")
+        (second_subject,) = field_node.execute("name", "string", "newline", "Bob")
+        (subjects_array,) = array_node.execute({"item_2": second_subject, "item_1": first_subject}, False)
+        (subjects_field,) = field_node.execute("subjects", "array", "newline", subjects_array)
+
+        output = root_node.execute(
+            {"json_input_1": subjects_field},
+            "{}",
+            "overwrite",
+            json.dumps(
+                {
+                    "type": "object",
+                    "required": ["subjects"],
+                    "properties": {
+                        "subjects": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "required": ["name"],
+                                "properties": {
+                                    "name": {"type": "string"},
+                                },
+                            },
+                        }
+                    },
+                }
+            ),
+            True,
+            False,
+        )
+
+        self.assertEqual(json.loads(output[0]), {"subjects": [{"name": "Alice"}, {"name": "Bob"}]})
 
     def test_schema_optional_and_default_contract_matches_execute_signature(self):
         for node_cls in self.node_classes:

@@ -11,13 +11,24 @@ from ..utils.errors import errors_text
 from ..utils.merge import humanize_input_name, merge_json_objects
 from ..utils.parsing import autogrow_sort_key
 
+MERGE_INPUT_TEMPLATE_NAME = "json_object"
+MERGE_INPUT_PREFIX = f"{MERGE_INPUT_TEMPLATE_NAME}_"
+
+
+def humanize_merge_input_name(name: str) -> str:
+    """Keep Merge duplicate-key messages stable across old and new autogrow prefixes."""
+    if name.startswith(MERGE_INPUT_PREFIX):
+        suffix = name[len(MERGE_INPUT_PREFIX) :]
+        name = f"object_{suffix}"
+    return humanize_input_name(name, "object")
+
 
 class JsonObjectMerge(io.ComfyNode):
     @classmethod
     def define_schema(cls):
         object_template = _io.Autogrow.TemplatePrefix(
-            input=io.String.Input("object", multiline=True, default="{}", force_input=True),
-            prefix="object_",
+            input=io.String.Input(MERGE_INPUT_TEMPLATE_NAME, multiline=True, default="", force_input=True),
+            prefix=MERGE_INPUT_PREFIX,
             min=2,
             max=64,
         )
@@ -50,7 +61,7 @@ class JsonObjectMerge(io.ComfyNode):
         errors: list[dict[str, str]] = []
         merged = merge_json_objects(
             sorted(
-                ((humanize_input_name(name, "object"), raw) for name, raw in objects.items()),
+                ((humanize_merge_input_name(name), raw) for name, raw in objects.items()),
                 key=lambda item: autogrow_sort_key(item[0]),
             ),
             conflict_policy=duplicate_key_policy,

@@ -66,7 +66,7 @@ class TestJsonNodes(unittest.TestCase):
         node_list = self.loop.run_until_complete(extension.get_node_list())
         self.assertEqual(
             [node_cls.__name__ for node_cls in node_list],
-            ["JsonField", "QuickJsonNode", "JsonObjectMerge", "JsonRootObject"],
+            ["JsonField", "QuickJsonNode", "JsonArrayMerge", "JsonObjectMerge", "JsonRootObject"],
         )
 
     def setUp(self):
@@ -76,7 +76,13 @@ class TestJsonNodes(unittest.TestCase):
         self.addCleanup(self.loop.close)
 
     def test_schema_contracts_match_execute_signatures(self):
-        node_classes = [nodes_mod.JsonField, nodes_mod.QuickJsonNode, nodes_mod.JsonObjectMerge, nodes_mod.JsonRootObject]
+        node_classes = [
+            nodes_mod.JsonField,
+            nodes_mod.QuickJsonNode,
+            nodes_mod.JsonArrayMerge,
+            nodes_mod.JsonObjectMerge,
+            nodes_mod.JsonRootObject,
+        ]
         node_ids = set()
 
         for node_cls in node_classes:
@@ -104,6 +110,21 @@ class TestJsonNodes(unittest.TestCase):
         )
         self.assertEqual(root_schema.inputs[0].template.input.id, "json_input")
         self.assertEqual(root_schema.inputs[0].template.prefix, "json_input_")
+
+    def test_array_and_merge_autogrow_schema_templates_are_stable(self):
+        array_schema = nodes_mod.JsonArrayMerge.define_schema()
+        self.assertEqual([input_def.id for input_def in array_schema.inputs], ["items", "pretty_print"])
+        self.assertEqual(array_schema.inputs[0].template.input.id, "item")
+        self.assertEqual(array_schema.inputs[0].template.prefix, "item_")
+        self.assertEqual(array_schema.inputs[0].template.min, 1)
+        self.assertEqual(array_schema.inputs[0].template.max, 64)
+        self.assertEqual(array_schema.outputs[0].display_name, "JSON_ARRAY")
+
+        merge_schema = nodes_mod.JsonObjectMerge.define_schema()
+        self.assertEqual(merge_schema.inputs[0].template.input.id, "json_object")
+        self.assertEqual(merge_schema.inputs[0].template.prefix, "json_object_")
+        self.assertEqual(merge_schema.inputs[0].template.min, 2)
+        self.assertEqual(merge_schema.inputs[0].template.max, 64)
 
     def test_hidden_widgets_are_optional_to_allow_hiding(self):
         """Conditionally hidden widgets must be optional so ComfyUI doesn't error when they're hidden."""
@@ -244,11 +265,36 @@ class TestJsonNodes(unittest.TestCase):
             with self.subTest(raw_entry=raw_entry):
                 self.assertEqual(parsing_mod.parse_quick_json_entry(raw_entry), expected)
 
+    def test_json_array_merge_returns_empty_array_for_missing_inputs(self):
+        (json_text,) = nodes_mod.JsonArrayMerge.execute({}, False)
+        self.assertEqual(json_text, "[]")
+
+    def test_json_array_merge_blank_connected_input_falls_back_to_empty_string(self):
+        (json_text,) = nodes_mod.JsonArrayMerge.execute({"item_1": "   "}, False)
+        self.assertEqual(json.loads(json_text), [""])
+
+    def test_json_array_merge_parses_json_values_and_keeps_numeric_order(self):
+        (json_text,) = nodes_mod.JsonArrayMerge.execute(
+            {
+                "item_10": "false",
+                "item_2": '{"camera": {"lens": 85}}',
+                "item_1": "medina",
+                "item_4": "42",
+                "item_3": '["warm", 3]',
+            },
+            False,
+        )
+        self.assertEqual(json.loads(json_text), ["medina", {"camera": {"lens": 85}}, ["warm", 3], 42, False])
+
+    def test_json_array_merge_pretty_print_true_uses_indented_output(self):
+        (json_text,) = nodes_mod.JsonArrayMerge.execute({"item_1": '{"name":"Alice"}', "item_2": "medina"}, True)
+        self.assertEqual(json_text, json.dumps([{"name": "Alice"}, "medina"], ensure_ascii=False, indent=2))
+
     def test_json_object_merge_overwrites_duplicate_keys(self):
         (json_text,) = nodes_mod.JsonObjectMerge.execute(
             {
-                "object_1": '{"a": 1, "nested": {"x": 1}}',
-                "object_2": '{"a": 2, "nested": {"y": 2}}',
+                "json_object_1": '{"a": 1, "nested": {"x": 1}}',
+                "json_object_2": '{"a": 2, "nested": {"y": 2}}',
             },
             "overwrite",
             False,
@@ -257,13 +303,13 @@ class TestJsonNodes(unittest.TestCase):
 
     def test_json_object_merge_error_policy_rejects_duplicate_keys(self):
         with self.assertRaises(ValueError) as cm:
-            nodes_mod.JsonObjectMerge.execute({"object_1": '{"a": 1}', "object_2": '{"a": 2}'}, "error", False)
+            nodes_mod.JsonObjectMerge.execute({"json_object_1": '{"a": 1}', "json_object_2": '{"a": 2}'}, "error", False)
         self.assertIn("Duplicate key 'a' in object 1 and object 2.", str(cm.exception))
 
     def test_r05_duplicate_key_errors_use_human_readable_source_labels(self):
         with self.assertRaises(ValueError) as cm:
             nodes_mod.JsonObjectMerge.execute(
-                {"object_1": '{"name": "Alice"}', "object_2": '{"name": "Bob"}'},
+                {"json_object_1": '{"name": "Alice"}', "json_object_2": '{"name": "Bob"}'},
                 "error",
                 False,
             )
@@ -274,20 +320,24 @@ class TestJsonNodes(unittest.TestCase):
 
     def test_json_object_merge_keep_first_policy(self):
         (json_text,) = nodes_mod.JsonObjectMerge.execute(
-            {"object_1": '{"a": 1}', "object_2": '{"a": 2}'},
+            {"json_object_1": '{"a": 1}', "json_object_2": '{"a": 2}'},
             "keep_first",
             False,
         )
         self.assertEqual(json.loads(json_text), {"a": 1})
 
+    def test_json_object_merge_still_accepts_legacy_object_input_names(self):
+        (json_text,) = nodes_mod.JsonObjectMerge.execute({"object_1": '{"a": 1}'}, "keep_first", False)
+        self.assertEqual(json.loads(json_text), {"a": 1})
+
     def test_f01_merge_autogrow_merges_multiple_objects_in_numeric_order(self):
         (json_text,) = nodes_mod.JsonObjectMerge.execute(
             {
-                "object_5": '{"e": 5}',
-                "object_2": '{"b": 2}',
-                "object_1": '{"a": 1}',
-                "object_4": '{"d": 4}',
-                "object_3": '{"c": 3}',
+                "json_object_5": '{"e": 5}',
+                "json_object_2": '{"b": 2}',
+                "json_object_1": '{"a": 1}',
+                "json_object_4": '{"d": 4}',
+                "json_object_3": '{"c": 3}',
             },
             "error",
             False,
@@ -297,7 +347,7 @@ class TestJsonNodes(unittest.TestCase):
     def test_f01_merge_duplicate_key_errors_reference_autogrow_labels(self):
         with self.assertRaises(ValueError) as cm:
             nodes_mod.JsonObjectMerge.execute(
-                {"object_1": '{"name": "Alice"}', "object_3": '{"name": "Bob"}'},
+                {"json_object_1": '{"name": "Alice"}', "json_object_3": '{"name": "Bob"}'},
                 "error",
                 False,
             )
@@ -333,7 +383,14 @@ class TestJsonNodes(unittest.TestCase):
 
     def test_json_object_merge_raises_for_invalid_input(self):
         with self.assertRaises(ValueError) as cm:
-            nodes_mod.JsonObjectMerge.execute({"object_1": '{"ok": 1}', "object_2": '{"broken":'}, "error", True)
+            nodes_mod.JsonObjectMerge.execute(
+                {
+                    "json_object_1": '{"ok": 1}',
+                    "json_object_2": '{"broken":',
+                },
+                "error",
+                True,
+            )
         self.assertIn("Invalid JSON", str(cm.exception))
 
     def test_root_strict_false_allows_extra_keys(self):
@@ -665,6 +722,45 @@ class TestJsonNodes(unittest.TestCase):
                 "camera": {"lens": 85},
                 "tags": ["golden_hour", "blue_hour"],
             },
+        )
+
+    def test_field_to_array_to_root_pipeline_builds_array_of_objects_in_numeric_order(self):
+        (first_subject,) = nodes_mod.JsonField.execute("name", "string", "newline", "Alice")
+        (second_subject,) = nodes_mod.JsonField.execute("name", "string", "newline", "Bob")
+        (subjects_array,) = nodes_mod.JsonArrayMerge.execute({"item_2": second_subject, "item_1": first_subject}, False)
+        (subjects_field,) = nodes_mod.JsonField.execute("subjects", "array", "newline", subjects_array)
+
+        schema = json.dumps(
+            {
+                "type": "object",
+                "required": ["subjects"],
+                "properties": {
+                    "subjects": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": ["name"],
+                            "properties": {
+                                "name": {"type": "string"},
+                            },
+                        },
+                    }
+                },
+            }
+        )
+
+        output = nodes_mod.JsonRootObject.execute(
+            {"json_input_1": subjects_field},
+            "{}",
+            "overwrite",
+            schema,
+            True,
+            False,
+        )
+
+        self.assertEqual(
+            json.loads(output[0]),
+            {"subjects": [{"name": "Alice"}, {"name": "Bob"}]},
         )
 
     def test_root_returns_ui_preview_payload(self):

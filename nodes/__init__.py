@@ -5,6 +5,7 @@ from __future__ import annotations
 from comfy_api.latest import ComfyExtension, io
 from typing_extensions import override
 
+from .array import JsonArrayMerge
 from .field import JsonField
 from .merge import JsonObjectMerge
 from .quick import QuickJsonNode
@@ -17,6 +18,7 @@ class JsonExtension(ComfyExtension):
         return [
             JsonField,
             QuickJsonNode,
+            JsonArrayMerge,
             JsonObjectMerge,
             JsonRootObject,
         ]
@@ -28,6 +30,7 @@ async def comfy_entrypoint() -> JsonExtension:
 
 __all__ = [
     "JsonExtension",
+    "JsonArrayMerge",
     "JsonField",
     "JsonObjectMerge",
     "JsonRootObject",

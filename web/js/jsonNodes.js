@@ -5,7 +5,13 @@ var EXT_ID = "comfyui-json-nodes";
 var ROOT_NODE_TYPES = new Set(["JsonRootObjectNode", "JSON Root Object"]);
 var QUICK_JSON_NODE_TYPES = new Set(["JsonObjectFromFieldsNode", "Quick JSON"]);
 var FIELD_NODE_TYPES = new Set(["JsonFieldNode", "JSON Field"]);
-var OBJECT_NODE_TYPES = new Set(["JsonObjectMergeNode", "JSON Object Merge", ...QUICK_JSON_NODE_TYPES]);
+var OBJECT_NODE_TYPES = new Set([
+  "JsonArrayMergeNode",
+  "JSON Array Merge",
+  "JsonObjectMergeNode",
+  "JSON Object Merge",
+  ...QUICK_JSON_NODE_TYPES
+]);
 var ROOT_PROTOTYPE_PATCHED = Symbol("jsonNodesRootPrototypePatched");
 var FIELD_PROTOTYPE_PATCHED = Symbol("jsonNodesFieldPrototypePatched");
 var OBJECT_PROTOTYPE_PATCHED = Symbol("jsonNodesObjectPrototypePatched");

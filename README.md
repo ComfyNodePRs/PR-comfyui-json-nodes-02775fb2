@@ -1,6 +1,6 @@
 # comfyui-json-nodes
 
-Composable ComfyUI nodes for building, merging, previewing, and validating JSON objects.
+Composable ComfyUI nodes for building, merging, previewing, and validating JSON objects and arrays.
 
 ![Workflow Overview](screenshots/workflow-overview.png)
 
@@ -63,13 +63,32 @@ Behavior:
 - Entries are processed in numeric order, and later duplicates overwrite earlier ones.
 - Invalid entry syntax raises an error that points to the expected `key=value` or `key: value` format.
 
+### JSON Array Merge (`JsonArrayMergeNode`)
+
+Build a JSON array from autogrow inputs.
+
+| Input | Type | Default | Details |
+|---|---|---|---|
+| `items` | AUTOGROW STRING inputs | at least 1 | ComfyUI creates `item_1` ... `item_64` inputs as needed. Each connected input is parsed as JSON first; if parsing fails, the value is included as plain text. |
+| `pretty_print` | BOOLEAN | `true` | Pretty-print the output JSON. |
+
+| Output | Type | Details |
+|---|---|---|
+| `JSON_ARRAY` | STRING | Final JSON array string. |
+
+Behavior:
+
+- Inputs are collected in numeric autogrow order (`item_1`, `item_2`, ...).
+- Valid JSON values keep their parsed types, including objects, arrays, numbers, booleans, `null`, and quoted JSON strings.
+- Plain text inputs fall back to JSON string values.
+
 ### JSON Object Merge (`JsonObjectMergeNode`)
 
 Merge multiple JSON object strings using autogrow inputs.
 
 | Input | Type | Default | Details |
 |---|---|---|---|
-| `objects` | AUTOGROW STRING inputs | at least 2 | ComfyUI creates `object_1` ... `object_64` inputs as needed. Each connected input must contain a JSON object string. |
+| `objects` | AUTOGROW STRING inputs | at least 2 | ComfyUI creates `json_object_1` ... `json_object_64` inputs as needed. Each connected input must contain a JSON object string. |
 | `duplicate_key_policy` | COMBO | `error` | One of `error`, `overwrite`, `keep_first`. |
 | `pretty_print` | BOOLEAN | `true` | Pretty-print the output JSON. |
 
@@ -79,7 +98,7 @@ Merge multiple JSON object strings using autogrow inputs.
 
 Behavior:
 
-- Inputs are merged in numeric autogrow order (`object_1`, `object_2`, ...).
+- Inputs are merged in numeric autogrow order (`json_object_1`, `json_object_2`, ...).
 - Nested objects are deep-merged.
 - Non-object inputs or invalid JSON raise readable errors.
 - Duplicate key conflicts use the selected policy:
@@ -122,7 +141,7 @@ Open **ComfyUI Settings -> JSON Nodes** to set defaults for new nodes:
 | Setting | Type | Default | Applies to |
 |---|---|---|---|
 | Default strict mode | Boolean | `false` | JSON Root Object |
-| Default pretty print | Boolean | `true` | Quick JSON, JSON Object Merge, JSON Root Object |
+| Default pretty print | Boolean | `true` | Quick JSON, JSON Array Merge, JSON Object Merge, JSON Root Object |
 | Default array separator | `newline` / `comma` | `newline` | JSON Field |
 | Default duplicate key policy | `error` / `overwrite` / `keep_first` | `error` | JSON Object Merge, JSON Root Object |
 

@@ -264,6 +264,10 @@ const fieldNodeType = { prototype: {} };
 await registered.beforeRegisterNodeDef(fieldNodeType, { name: "JsonFieldNode" });
 assert.equal(typeof fieldNodeType.prototype.onConfigure, "function", "field onConfigure should be patched");
 
+const arrayNodeType = { prototype: {} };
+await registered.beforeRegisterNodeDef(arrayNodeType, { name: "JsonArrayMergeNode" });
+assert.equal(typeof arrayNodeType.prototype.onConfigure, "function", "array merge onConfigure should be patched");
+
 const fieldSourceNode = {
   id: 77,
   widgets: [{ name: "key", value: "name" }],
@@ -399,6 +403,27 @@ const quickJsonNode = {
 await registered.nodeCreated(quickJsonNode);
 flushAnimationFrames();
 assert.equal(quickJsonNode.widgets[0].value, false, "Quick JSON pretty_print should use settings default");
+
+const arrayMergeNode = {
+  id: 56,
+  comfyClass: "JsonArrayMergeNode",
+  type: "JSON Array Merge",
+  widgets: [{ name: "pretty_print", value: true }],
+};
+await registered.nodeCreated(arrayMergeNode);
+flushAnimationFrames();
+assert.equal(arrayMergeNode.widgets[0].value, false, "JSON Array Merge pretty_print should use settings default");
+
+const reloadedArrayMergeNode = {
+  id: 57,
+  comfyClass: "JsonArrayMergeNode",
+  type: "JSON Array Merge",
+  widgets: [{ name: "pretty_print", value: true }],
+};
+await registered.nodeCreated(reloadedArrayMergeNode);
+arrayNodeType.prototype.onConfigure.call(reloadedArrayMergeNode, {});
+flushAnimationFrames();
+assert.equal(reloadedArrayMergeNode.widgets[0].value, true, "JSON Array Merge reload should preserve pretty_print");
 
 const fieldNode = createFieldNode(99);
 app.graph._nodes.set(99, fieldNode);

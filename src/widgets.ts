@@ -6,7 +6,13 @@ export const EXT_ID = "comfyui-json-nodes";
 export const ROOT_NODE_TYPES = new Set(["JsonRootObjectNode", "JSON Root Object"]);
 export const QUICK_JSON_NODE_TYPES = new Set(["JsonObjectFromFieldsNode", "Quick JSON"]);
 export const FIELD_NODE_TYPES = new Set(["JsonFieldNode", "JSON Field"]);
-export const OBJECT_NODE_TYPES = new Set(["JsonObjectMergeNode", "JSON Object Merge", ...QUICK_JSON_NODE_TYPES]);
+export const OBJECT_NODE_TYPES = new Set([
+  "JsonArrayMergeNode",
+  "JSON Array Merge",
+  "JsonObjectMergeNode",
+  "JSON Object Merge",
+  ...QUICK_JSON_NODE_TYPES,
+]);
 
 export const ROOT_PROTOTYPE_PATCHED = Symbol("jsonNodesRootPrototypePatched");
 export const FIELD_PROTOTYPE_PATCHED = Symbol("jsonNodesFieldPrototypePatched");
